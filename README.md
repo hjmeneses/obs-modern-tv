@@ -20,6 +20,8 @@ Es la colección hermana de [obs-retro-tv](https://github.com/hjmeneses/obs-retr
 | `glitch.shader` | La escena se rompe sola, como si hackearan el stream: glitches pequeños cada 10–30 s y uno completo cada 30–60 s, en momentos al azar. |
 | `trazo-de-luz.shader` | Una línea de luz con núcleo blanco y resplandor recorre el contorno de un texto o logo, al estilo de los plugins de "sable de luz". |
 | `gargantua.shader` | Un agujero negro con disco de acreción en tiempo real, inspirado en el de *Interstellar*: el rayo de cada píxel se dobla de verdad alrededor del agujero. |
+| `hongo.shader` | Un hongo (micelio) que crece sobre la escena con hebras que se ramifican, inspirado en las intros donde el hongo invade la pantalla (*The Last of Us*). |
+| `hongo-transicion.shader` | El mismo hongo como **transición de escena**: cubre la escena actual, cambia a la nueva y se retira hacia su origen. |
 
 ## Instalación
 
@@ -113,6 +115,34 @@ Cada píxel lanza un rayo que se dobla alrededor del agujero con la aceleración
 
 La spec completa y sus criterios de aceptación están en [`docs/gargantua-spec.md`](docs/gargantua-spec.md); [`tools/gargantua_tests.py`](tools/gargantua_tests.py) los verifica contra OBS por obs-websocket.
 
+## Hongo (`hongo.shader`, `hongo-transicion.shader`)
+
+![Hongo: tres colonias de hebras ocre que crecen sobre una escena gris](images/hongo.jpg)
+
+<sub>Captura del shader en OBS, a mitad del crecimiento, sobre una escena de prueba. / Capture from OBS halfway through the growth, over a test scene.</sub>
+
+El hongo nace en el origen que elijas y se extiende con hebras que serpentean y se abren. Las gruesas van adelante y las finas rellenan detrás, así que parece ramificarse; las puntas brillan donde todavía avanza. Detrás del frente se cierra un cuerpo oscuro con textura, y lo que está a punto de cubrirse se oscurece un poco. No guarda estado: todo sale del ruido fractal cada cuadro, así que puedes mover el *Progreso* hacia atrás y adelante.
+
+Es un filtro de secuencia como los títulos: en bucle crece, se queda y se retira; con el bucle apagado lo mueves con *Progreso* (o desde el dock). En una **fuente de color negra** se ve solo el hongo.
+
+**Como transición:** **Transiciones de escena** → **+** → **User-defined shader** → **Load shader text from file** → `hongo-transicion.shader`. Crece hasta cubrir todo, cambia de escena mientras está cubierto y se retira hacia su origen. *Tiempo cubierta* es cuánto se queda cubierto a la mitad.
+
+| Parámetro | Efecto |
+|---|---|
+| Reproducir en bucle / Duración / Progreso | Igual que los otros filtros de secuencia (solo en el filtro) |
+| Retirarse al final del bucle | En bucle: después de cubrir, se retira hacia el origen (solo en el filtro) |
+| Origen | *Centro*, *Puntos al azar*, *Desde los bordes* o *Desde abajo* |
+| Cantidad de puntos | Cuántas colonias con *Puntos al azar* (1–8); donde se juntan, sus hebras se cruzan |
+| Tamaño de las venas | Escala de las hebras, en % del alto |
+| Ramas finas | Cuántas octavas de hebras finas se dibujan |
+| Relleno entre venas | Qué tan opaco es el cuerpo entre las hebras (solo en el filtro; la transición siempre cubre todo) |
+| Color del cuerpo / de las venas / de las puntas | Por defecto, ocres sobre café oscuro |
+| Brillo de las puntas | Resplandor donde el hongo todavía crece |
+| Mancha delante del frente | Cuánto se oscurece la escena justo antes de que llegue el hongo |
+| Tiempo cubierta | Solo en la transición: cuánto tiempo se queda cubierta la pantalla a la mitad |
+| Movimiento | Las hebras respiran y el hongo se desliza despacio (0 = quieto) |
+| Variación (semilla) | Otro dibujo y otras posiciones de los puntos |
+
 ## macOS y Linux
 
 En macOS y Linux, OBS dibuja con OpenGL en lugar de Direct3D, y obs-shaderfilter traduce cada shader a GLSL al cargarlo. Algunas cosas que Direct3D acepta fallan en esa traducción, por ejemplo conversiones al estilo de C como `(float)x` o `pow` de un vector con un exponente que no es vector.
@@ -139,6 +169,8 @@ Shaders for **OBS Studio** with today's TV and streaming effects: a broken digit
 | `en/glitch.shader` | Your scene glitches on its own, as if the stream were being hacked: small glitches every 10–30 s and a full-scene glitch every 30–60 s, at random times. |
 | `en/light-trace.shader` | A line of light with a white core and a colored glow runs along the outline of a text or logo, in the style of "light saber" plugins. |
 | `en/gargantua.shader` | A real-time black hole with an accretion disk, inspired by the one in *Interstellar*: each pixel's ray really bends around the black hole. |
+| `en/fungus.shader` | A fungus (mycelium) that grows over the scene with branching threads, inspired by show intros where the fungus takes over the screen (*The Last of Us*). |
+| `en/fungus-transition.shader` | The same fungus as a **scene transition**: it covers the current scene, switches to the new one and pulls back to its origin. Add it under **Scene Transitions → + → User-defined shader**. |
 
 The English versions, with English labels and comments, are in the [`en/`](en) folder; the Spanish originals are in the root.
 
