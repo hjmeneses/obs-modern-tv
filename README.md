@@ -117,13 +117,15 @@ La spec completa y sus criterios de aceptación están en [`docs/gargantua-spec.
 
 ## Hongo (`hongo.shader`, `hongo-transicion.shader`)
 
-![Hongo: tres colonias de hebras ocre que crecen sobre una escena gris](images/hongo.jpg)
+![Hongo: hebras ocre que nacen detrás de un título de prueba y se extienden sobre fondo negro](images/hongo.jpg)
 
-<sub>Captura del shader en OBS, a mitad del crecimiento, sobre una escena de prueba. / Capture from OBS halfway through the growth, over a test scene.</sub>
+<sub>Captura del shader en OBS a mitad del crecimiento, con *Detrás de la imagen* sobre un título de prueba. / Capture from OBS halfway through the growth, with *Behind the image* on a test title.</sub>
 
-El hongo nace en el origen que elijas y se extiende con hebras que serpentean y se abren. Las gruesas van adelante y las finas rellenan detrás, así que parece ramificarse; las puntas brillan donde todavía avanza. Detrás del frente se cierra un cuerpo oscuro con textura, y lo que está a punto de cubrirse se oscurece un poco. No guarda estado: todo sale del ruido fractal cada cuadro, así que puedes mover el *Progreso* hacia atrás y adelante.
+El hongo nace en un punto (por defecto el centro) o en el origen que elijas y se extiende con hebras que serpentean y se abren. Las gruesas van adelante y las finas rellenan detrás, así que parece ramificarse; las puntas brillan donde todavía avanza. Detrás del frente se cierra un cuerpo oscuro con textura, y lo que está a punto de cubrirse se oscurece un poco. No guarda estado: todo sale del ruido fractal cada cuadro, así que puedes mover el *Progreso* hacia atrás y adelante.
 
 Es un filtro de secuencia como los títulos: en bucle crece, se queda y se retira; con el bucle apagado lo mueves con *Progreso* (o desde el dock). En una **fuente de color negra** se ve solo el hongo.
+
+**Como intro, detrás de un título:** pon el logo o el texto solo en una escena (sin fondo), aplícale el filtro a esa escena con *Detrás de la imagen* y coloca *Posición X/Y* en el centro del logo. El hongo nace escondido detrás del título y se abre hacia afuera; el título queda encima. Pon esa escena sobre un fondo negro, o deja *Relleno entre venas* alto para que el hongo mismo oscurezca todo.
 
 **Como transición:** **Transiciones de escena** → **+** → **User-defined shader** → **Load shader text from file** → `hongo-transicion.shader`. Crece hasta cubrir todo, cambia de escena mientras está cubierto y se retira hacia su origen. *Tiempo cubierta* es cuánto se queda cubierto a la mitad.
 
@@ -131,7 +133,9 @@ Es un filtro de secuencia como los títulos: en bucle crece, se queda y se retir
 |---|---|
 | Reproducir en bucle / Duración / Progreso | Igual que los otros filtros de secuencia (solo en el filtro) |
 | Retirarse al final del bucle | En bucle: después de cubrir, se retira hacia el origen (solo en el filtro) |
-| Origen | *Centro*, *Puntos al azar*, *Desde los bordes* o *Desde abajo* |
+| Origen | *Punto* (con Posición X/Y), *Puntos al azar*, *Desde los bordes* o *Desde abajo* |
+| Posición X / Y | Dónde nace el hongo con *Punto* (0 = centro) |
+| Detrás de la imagen | La fuente queda encima del hongo, como un logo (solo en el filtro) |
 | Cantidad de puntos | Cuántas colonias con *Puntos al azar* (1–8); donde se juntan, sus hebras se cruzan |
 | Tamaño de las venas | Escala de las hebras, en % del alto |
 | Ramas finas | Cuántas octavas de hebras finas se dibujan |

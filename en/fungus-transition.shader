@@ -17,11 +17,23 @@ uniform bool convert_linear = true;
 uniform int origin<
     string label = "Origin";
     string widget_type = "select";
-    int    option_0_value = 0; string option_0_label = "Center";
+    int    option_0_value = 0; string option_0_label = "Point (Position X/Y)";
     int    option_1_value = 1; string option_1_label = "Random points";
     int    option_2_value = 2; string option_2_label = "From the edges";
     int    option_3_value = 3; string option_3_label = "From the bottom";
-> = 1;
+> = 0;
+
+uniform float center_x<
+    string label = "Position X (0 = center; with Point)";
+    string widget_type = "slider";
+    float minimum = -0.5; float maximum = 0.5; float step = 0.005;
+> = 0.0;
+
+uniform float center_y<
+    string label = "Position Y (0 = center; with Point)";
+    string widget_type = "slider";
+    float minimum = -0.5; float maximum = 0.5; float step = 0.005;
+> = 0.0;
 
 uniform int seed_count<
     string label = "Number of points (with Random points)";
@@ -149,11 +161,17 @@ float2 seedPoint(float i, float sd, float2 S)
     return (0.12 + 0.76 * float2(hash21(float2(i * 3.7, sd)), hash21(float2(sd, i * 5.3 + 9.0)))) * S;
 }
 
+// Punto elegido con Posicion X/Y (en px)
+float2 pointPos(float2 S)
+{
+    return (float2(center_x, center_y) + 0.5) * S;
+}
+
 // Distancia en px al origen elegido
 float originDist(float2 p, float2 S, float sd)
 {
     if (origin == 0)
-        return length(p - S * 0.5);
+        return length(p - pointPos(S));
     if (origin == 2)
         return min(min(p.x, S.x - p.x), min(p.y, S.y - p.y));
     if (origin == 3)
@@ -166,11 +184,10 @@ float originDist(float2 p, float2 S, float sd)
     return d;
 }
 
-// Distancia mas larga que debe recorrer el frente (aprox.: esquinas, mitades de lado y centro)
+// Distancia mas larga que debe recorrer el frente (esquinas, mitades de lado y centro; desde un
+// punto la mas lejana siempre es una esquina)
 float originReach(float2 S, float sd)
 {
-    if (origin == 0)
-        return 0.5 * length(S);
     if (origin == 2)
         return 0.5 * min(S.x, S.y);
     if (origin == 3)
@@ -272,8 +289,8 @@ float4 fungus(float2 p, float2 S, float P, float t, float sd, float dens, out fl
     if (origin >= 2) {
         L = veinLines(edgeSpace(pw, S, cell), 0.0, age, A, t, sd, 1e6, cell, 0.0);
     } else {
-        float2 c1 = S * 0.5;
-        float2 c2 = S * 0.5;
+        float2 c1 = pointPos(S);
+        float2 c2 = c1;
         float id1 = 0.0;
         float id2 = 0.0;
         float d1 = length(pw - c1);
