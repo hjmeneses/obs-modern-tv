@@ -174,11 +174,11 @@ float vnoise(float2 x, float period)
 // Paleta de la spec, en lineal: 0 = rojo oscuro, 1 = casi blanco
 float3 diskRamp(float x)
 {
-    float3 c0 = pow(float3(122.0, 46.0, 13.0) / 255.0, 2.2);
-    float3 c1 = pow(float3(193.0, 68.0, 14.0) / 255.0, 2.2);
-    float3 c2 = pow(float3(255.0, 158.0, 44.0) / 255.0, 2.2);
-    float3 c3 = pow(float3(255.0, 233.0, 168.0) / 255.0, 2.2);
-    float3 c4 = pow(float3(255.0, 246.0, 216.0) / 255.0, 2.2);
+    float3 c0 = pow(float3(122.0, 46.0, 13.0) / 255.0, float3(2.2, 2.2, 2.2));
+    float3 c1 = pow(float3(193.0, 68.0, 14.0) / 255.0, float3(2.2, 2.2, 2.2));
+    float3 c2 = pow(float3(255.0, 158.0, 44.0) / 255.0, float3(2.2, 2.2, 2.2));
+    float3 c3 = pow(float3(255.0, 233.0, 168.0) / 255.0, float3(2.2, 2.2, 2.2));
+    float3 c4 = pow(float3(255.0, 246.0, 216.0) / 255.0, float3(2.2, 2.2, 2.2));
     x = saturate(x) * 4.0;
     if (x < 1.0)
         return lerp(c0, c1, x);
@@ -432,7 +432,7 @@ float4 mainImage(VertData v_in) : TARGET
     float lit = max(col.r, max(col.g, col.b)) > pow(0.5 / 255.0, 2.2) ? 1.0 : 0.0;
     // La escena se suma en lineal, sin exposicion ni tone mapping
     float sceneW = see * inFrame;
-    col = pow(col + pow(scene.rgb, 2.2) * sceneW, 1.0 / 2.2);
+    col = pow(col + pow(scene.rgb, float3(2.2, 2.2, 2.2)) * sceneW, float3(1.0 / 2.2, 1.0 / 2.2, 1.0 / 2.2));
     col = saturate(col + dither * lit);
     float alpha = saturate(scene.a * sceneW + (1.0 - sceneW));
     return float4(col, alpha);

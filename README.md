@@ -113,6 +113,12 @@ Cada píxel lanza un rayo que se dobla alrededor del agujero con la aceleración
 
 La spec completa y sus criterios de aceptación están en [`docs/gargantua-spec.md`](docs/gargantua-spec.md); [`tools/gargantua_tests.py`](tools/gargantua_tests.py) los verifica contra OBS por obs-websocket.
 
+## macOS y Linux
+
+En macOS y Linux, OBS dibuja con OpenGL en lugar de Direct3D, y obs-shaderfilter traduce cada shader a GLSL al cargarlo. Algunas cosas que Direct3D acepta fallan en esa traducción, por ejemplo conversiones al estilo de C como `(float)x` o `pow` de un vector con un exponente que no es vector.
+
+Por eso cada shader de este repo se revisó sin abrir OBS por los dos caminos: con el mismo analizador de efectos de libobs y la misma traducción a GLSL que hace OBS, compilando el resultado con glslang (el compilador de referencia de OpenGL), y con el compilador de Direct3D de Microsoft. Todos compilan en los dos. La revisión encontró `pow` de vectores en Gargantúa, que impedían cargarlo en OpenGL, y ya están corregidos. Todavía no se han probado en una Mac o en Linux de verdad; si algo se ve distinto ahí, abre un issue.
+
 ---
 
 ## English
@@ -143,6 +149,12 @@ In OBS, right-click the scene or source → **Filters** → **+** → **User-def
 **Light trace**: apply it to a text, logo or image with transparency, and give the glow room with the filter's *Expand* options. It is a sequence (Progress 0–100, or loop): the light runs along the outline over 0–70, the outline stays lit until 80, then fades. Modes: *Sweep* (straight line), *Spin* (the light runs around the outside of the title like on a track, over a dimly lit outline), *Electric* (random flickering stretches) and *Radar* (once around at a constant angular speed). The source can appear behind the light, stay visible, or be hidden. This shader sweeps the image; for a light that follows each outline in order, letter by letter including the holes, use the [Light Trace](https://github.com/hjmeneses/light-trace) plugin.
 
 **Gargantua**: with *Background: Stars*, apply it to a black color source (or an empty scene); it ignores the input image. With *Background: Scene*, apply it to a scene or group and the lensing warps it: it stretches around the black hole, shows up inverted next to the shadow (the image from the other side), and whatever is behind the black hole forms the Einstein ring. Where the lensing does not reach, the scene comes out unchanged. Turn *Show disk* off to keep only the warp, and use *Position X/Y* to place it anywhere or animate it across the scene. Each pixel traces a ray that bends around the black hole like a photon in Schwarzschild spacetime, so the far side of the disk shows above and below the shadow. The side moving towards you is brighter and whiter (Doppler), and the photon ring takes the same color and the disk's streaks. The center stays pure black. Parameters: background, position X/Y, show disk, black hole radius, disk inner/outer radius and thickness, camera inclination, rotation speed, Doppler, gravitational lensing (0 = straight light, 1 = full physics), lensing reach, disk brightness, glow, star density, exposure, and quality (32/64/128 ray steps; 64 takes about 2.7 ms of GPU at 1080p on a laptop GTX 1650 Ti). The full spec and its acceptance criteria are in [`docs/gargantua-spec.md`](docs/gargantua-spec.md), and [`tools/gargantua_tests.py`](tools/gargantua_tests.py) checks them against OBS over obs-websocket.
+
+### macOS and Linux
+
+On macOS and Linux, OBS draws with OpenGL instead of Direct3D, and obs-shaderfilter translates each shader to GLSL when it loads it. Some things Direct3D accepts fail in that translation, such as C-style casts like `(float)x` or `pow` of a vector with a non-vector exponent.
+
+So every shader in this repo was checked without opening OBS, both ways: with the same libobs effect parser and the same GLSL translation OBS performs, compiling the result with glslang (the OpenGL reference compiler), and with Microsoft's Direct3D compiler. They all compile on both. The check found vector `pow` calls in Gargantua that kept it from loading on OpenGL; they are fixed. They haven't been tried on a real Mac or Linux machine yet; if something looks different there, please open an issue.
 
 ## License
 
