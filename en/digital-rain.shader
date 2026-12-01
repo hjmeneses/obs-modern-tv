@@ -1,0 +1,827 @@
+// Digital rain: columns of falling characters, like the classic green code rain, or a rain that
+// reveals the image underneath.
+// For OBS Studio (obs-shaderfilter plugin): Filters → + → User-defined shader → Load shader text
+// from file. With Classic rain on a black color source you only see the rain.
+//
+// How it works (stateless, everything is computed every frame):
+//   - The image is split into cells. Each cell draws a character: the film's glyphs (from
+//     Rezmason/matrix, MIT), half-width katakana (some mirrored) and digits from Noto Sans JP (OFL),
+//     all stored below as bitmaps, or random strokes on a 3x4 grid.
+//   - Each column has two drops with their own speed and spacing. The head moves down cell by cell
+//     almost white, like freshly lit phosphor, and the trail turns green and fades.
+//   - Up to three depth layers: the ones at the back are smaller, slower, dimmer and blurred.
+//   - Characters change on their own now and then; at the head they change much faster.
+
+uniform int mode<
+    string label = "Mode";
+    string widget_type = "select";
+    int    option_0_value = 0; string option_0_label = "Classic rain";
+    int    option_1_value = 1; string option_1_label = "Reveal the image";
+> = 0;
+
+uniform int charset<
+    string label = "Characters";
+    string widget_type = "select";
+    int    option_0_value = 0; string option_0_label = "Katakana and digits";
+    int    option_1_value = 1; string option_1_label = "Katakana only";
+    int    option_2_value = 2; string option_2_label = "Digits only";
+    int    option_3_value = 3; string option_3_label = "Random strokes";
+    int    option_4_value = 4; string option_4_label = "Film (glyphs from Rezmason/matrix)";
+> = 4;
+
+uniform bool mirror<
+    string label = "Mirrored katakana (some, at random)";
+> = true;
+
+uniform int layers<
+    string label = "Depth layers";
+    string widget_type = "slider";
+    int minimum = 1; int maximum = 3; int step = 1;
+> = 2;
+
+uniform float char_size<
+    string label = "Character size (% of height)";
+    string widget_type = "slider";
+    float minimum = 1.0; float maximum = 10.0; float step = 0.1;
+> = 2.5;
+
+uniform float speed<
+    string label = "Speed (cells per second)";
+    string widget_type = "slider";
+    float minimum = 1.0; float maximum = 40.0; float step = 0.5;
+> = 12.0;
+
+uniform float trail<
+    string label = "Trail length (cells)";
+    string widget_type = "slider";
+    float minimum = 2.0; float maximum = 60.0; float step = 1.0;
+> = 18.0;
+
+uniform float density<
+    string label = "Rain density";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 1.0; float step = 0.01;
+> = 0.6;
+
+uniform float change_rate<
+    string label = "Character changes (per second)";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 10.0; float step = 0.1;
+> = 1.5;
+
+uniform float stroke<
+    string label = "Stroke width";
+    string widget_type = "slider";
+    float minimum = 0.04; float maximum = 0.3; float step = 0.01;
+> = 0.12;
+
+uniform float4 rain_color<
+    string label = "Rain color";
+> = {0.2, 1.0, 0.45, 1.0};
+
+uniform float4 head_color<
+    string label = "Head color";
+> = {0.85, 1.0, 0.9, 1.0};
+
+uniform float head_length<
+    string label = "Head phosphor glow (cells)";
+    string widget_type = "slider";
+    float minimum = 1.0; float maximum = 8.0; float step = 0.5;
+> = 3.0;
+
+uniform float glow<
+    string label = "Glow";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 2.0; float step = 0.05;
+> = 0.8;
+
+uniform float reveal<
+    string label = "Reveal: 0 = characters only, 1 = the whole image in the trail";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 1.0; float step = 0.01;
+> = 0.3;
+
+uniform float base_level<
+    string label = "Reveal: characters always visible (0 = only where the rain passes)";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 1.0; float step = 0.01;
+> = 0.35;
+
+uniform float tint<
+    string label = "Reveal: tint the image with the rain color";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 1.0; float step = 0.01;
+> = 0.2;
+
+uniform float background<
+    string label = "Background image (0 = black, 1 = full)";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 1.0; float step = 0.01;
+> = 0.0;
+
+uniform bool transparent_bg<
+    string label = "Transparent background (rain only, to put it over something else)";
+> = false;
+
+uniform float seed<
+    string label = "Variation (seed)";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 100.0; float step = 1.0;
+> = 7.0;
+
+// ---- Bitmaps ----------------------------------------------------------------------------------
+// glyphRows: 46 half-width katakana and 10 digits, 8x12. filmRows: the film's 55 classic glyphs,
+// 12x12. 3 float4 per character, one row per component, bit 0 = left column.
+// Generated by tools/rain_glyphs.py; do not edit by hand.
+// @glyphs-begin
+void glyphRows(float gi, out float4 r0, out float4 r1, out float4 r2)
+{
+    if (gi < 28.0) {
+        if (gi < 14.0) {
+            if (gi < 7.0) {
+                if (gi < 3.0) {
+                    if (gi < 1.0) {
+                        r0 = float4(62.0, 126.0, 96.0, 40.0); r1 = float4(56.0, 24.0, 8.0, 8.0); r2 = float4(12.0, 12.0, 6.0, 0.0);  // ｱ
+                    } else {
+                        if (gi < 2.0) {
+                            r0 = float4(0.0, 96.0, 32.0, 48.0); r1 = float4(24.0, 28.0, 22.0, 16.0); r2 = float4(16.0, 16.0, 16.0, 16.0);  // ｲ
+                        } else {
+                            r0 = float4(0.0, 24.0, 60.0, 126.0); r1 = float4(102.0, 102.0, 34.0, 32.0); r2 = float4(48.0, 24.0, 24.0, 0.0);  // ｳ
+                        }
+                    }
+                } else {
+                    if (gi < 5.0) {
+                        if (gi < 4.0) {
+                            r0 = float4(0.0, 126.0, 126.0, 24.0); r1 = float4(24.0, 24.0, 24.0, 24.0); r2 = float4(24.0, 126.0, 255.0, 0.0);  // ｴ
+                        } else {
+                            r0 = float4(16.0, 16.0, 48.0, 126.0); r1 = float4(48.0, 24.0, 24.0, 28.0); r2 = float4(54.0, 50.0, 24.0, 16.0);  // ｵ
+                        }
+                    } else {
+                        if (gi < 6.0) {
+                            r0 = float4(8.0, 8.0, 8.0, 126.0); r1 = float4(104.0, 72.0, 72.0, 72.0); r2 = float4(108.0, 100.0, 54.0, 0.0);  // ｶ
+                        } else {
+                            r0 = float4(8.0, 8.0, 56.0, 62.0); r1 = float4(30.0, 24.0, 120.0, 30.0); r2 = float4(16.0, 16.0, 16.0, 0.0);  // ｷ
+                        }
+                    }
+                }
+            } else {
+                if (gi < 10.0) {
+                    if (gi < 8.0) {
+                        r0 = float4(0.0, 24.0, 56.0, 120.0); r1 = float4(44.0, 38.0, 32.0, 48.0); r2 = float4(16.0, 24.0, 12.0, 0.0);  // ｸ
+                    } else {
+                        if (gi < 9.0) {
+                            r0 = float4(0.0, 8.0, 12.0, 124.0); r1 = float4(52.0, 22.0, 18.0, 16.0); r2 = float4(16.0, 24.0, 12.0, 0.0);  // ｹ
+                        } else {
+                            r0 = float4(126.0, 126.0, 96.0, 96.0); r1 = float4(96.0, 96.0, 96.0, 96.0); r2 = float4(96.0, 126.0, 126.0, 64.0);  // ｺ
+                        }
+                    }
+                } else {
+                    if (gi < 12.0) {
+                        if (gi < 11.0) {
+                            r0 = float4(32.0, 36.0, 36.0, 126.0); r1 = float4(126.0, 36.0, 52.0, 48.0); r2 = float4(48.0, 16.0, 24.0, 0.0);  // ｻ
+                        } else {
+                            r0 = float4(0.0, 12.0, 8.0, 0.0); r1 = float4(70.0, 100.0, 32.0, 48.0); r2 = float4(16.0, 28.0, 14.0, 0.0);  // ｼ
+                        }
+                    } else {
+                        if (gi < 13.0) {
+                            r0 = float4(60.0, 126.0, 32.0, 32.0); r1 = float4(48.0, 16.0, 24.0, 56.0); r2 = float4(44.0, 102.0, 70.0, 0.0);  // ｽ
+                        } else {
+                            r0 = float4(0.0, 12.0, 12.0, 124.0); r1 = float4(126.0, 46.0, 44.0, 12.0); r2 = float4(12.0, 12.0, 120.0, 48.0);  // ｾ
+                        }
+                    }
+                }
+            }
+        } else {
+            if (gi < 21.0) {
+                if (gi < 17.0) {
+                    if (gi < 15.0) {
+                        r0 = float4(0.0, 98.0, 102.0, 100.0); r1 = float4(100.0, 32.0, 48.0, 48.0); r2 = float4(24.0, 24.0, 12.0, 0.0);  // ｿ
+                    } else {
+                        if (gi < 16.0) {
+                            r0 = float4(0.0, 24.0, 56.0, 120.0); r1 = float4(44.0, 44.0, 56.0, 48.0); r2 = float4(48.0, 24.0, 12.0, 0.0);  // ﾀ
+                        } else {
+                            r0 = float4(0.0, 60.0, 28.0, 24.0); r1 = float4(24.0, 126.0, 24.0, 24.0); r2 = float4(24.0, 8.0, 12.0, 0.0);  // ﾁ
+                        }
+                    }
+                } else {
+                    if (gi < 19.0) {
+                        if (gi < 18.0) {
+                            r0 = float4(0.0, 74.0, 90.0, 126.0); r1 = float4(102.0, 32.0, 32.0, 48.0); r2 = float4(16.0, 24.0, 12.0, 0.0);  // ﾂ
+                        } else {
+                            r0 = float4(60.0, 60.0, 0.0, 0.0); r1 = float4(126.0, 24.0, 24.0, 24.0); r2 = float4(8.0, 12.0, 12.0, 0.0);  // ﾃ
+                        }
+                    } else {
+                        if (gi < 20.0) {
+                            r0 = float4(4.0, 4.0, 4.0, 4.0); r1 = float4(12.0, 28.0, 60.0, 36.0); r2 = float4(4.0, 4.0, 4.0, 4.0);  // ﾄ
+                        } else {
+                            r0 = float4(16.0, 24.0, 24.0, 126.0); r1 = float4(126.0, 24.0, 24.0, 24.0); r2 = float4(8.0, 12.0, 12.0, 0.0);  // ﾅ
+                        }
+                    }
+                }
+            } else {
+                if (gi < 24.0) {
+                    if (gi < 22.0) {
+                        r0 = float4(0.0, 126.0, 126.0, 0.0); r1 = float4(0.0, 0.0, 0.0, 0.0); r2 = float4(0.0, 255.0, 255.0, 0.0);  // ﾆ
+                    } else {
+                        if (gi < 23.0) {
+                            r0 = float4(60.0, 124.0, 96.0, 32.0); r1 = float4(44.0, 56.0, 56.0, 56.0); r2 = float4(56.0, 108.0, 6.0, 0.0);  // ﾇ
+                        } else {
+                            r0 = float4(0.0, 24.0, 60.0, 60.0); r1 = float4(48.0, 16.0, 24.0, 126.0); r2 = float4(94.0, 24.0, 24.0, 0.0);  // ﾈ
+                        }
+                    }
+                } else {
+                    if (gi < 26.0) {
+                        if (gi < 25.0) {
+                            r0 = float4(0.0, 96.0, 32.0, 32.0); r1 = float4(48.0, 48.0, 16.0, 24.0); r2 = float4(24.0, 12.0, 6.0, 0.0);  // ﾉ
+                        } else {
+                            r0 = float4(0.0, 60.0, 44.0, 36.0); r1 = float4(100.0, 100.0, 102.0, 70.0); r2 = float4(70.0, 66.0, 66.0, 0.0);  // ﾊ
+                        }
+                    } else {
+                        if (gi < 27.0) {
+                            r0 = float4(4.0, 6.0, 4.0, 52.0); r1 = float4(60.0, 12.0, 4.0, 4.0); r2 = float4(4.0, 4.0, 124.0, 56.0);  // ﾋ
+                        } else {
+                            r0 = float4(62.0, 126.0, 96.0, 96.0); r1 = float4(32.0, 32.0, 48.0, 48.0); r2 = float4(24.0, 28.0, 12.0, 0.0);  // ﾌ
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        if (gi < 42.0) {
+            if (gi < 35.0) {
+                if (gi < 31.0) {
+                    if (gi < 29.0) {
+                        r0 = float4(0.0, 8.0, 28.0, 28.0); r1 = float4(54.0, 54.0, 35.0, 98.0); r2 = float4(64.0, 64.0, 0.0, 0.0);  // ﾍ
+                    } else {
+                        if (gi < 30.0) {
+                            r0 = float4(0.0, 24.0, 24.0, 126.0); r1 = float4(24.0, 24.0, 60.0, 126.0); r2 = float4(90.0, 90.0, 24.0, 8.0);  // ﾎ
+                        } else {
+                            r0 = float4(126.0, 126.0, 96.0, 96.0); r1 = float4(32.0, 52.0, 28.0, 28.0); r2 = float4(24.0, 16.0, 48.0, 0.0);  // ﾏ
+                        }
+                    }
+                } else {
+                    if (gi < 33.0) {
+                        if (gi < 32.0) {
+                            r0 = float4(0.0, 60.0, 48.0, 0.0); r1 = float4(12.0, 60.0, 48.0, 0.0); r2 = float4(4.0, 28.0, 48.0, 0.0);  // ﾐ
+                        } else {
+                            r0 = float4(8.0, 8.0, 8.0, 12.0); r1 = float4(12.0, 44.0, 36.0, 36.0); r2 = float4(100.0, 126.0, 70.0, 0.0);  // ﾑ
+                        }
+                    } else {
+                        if (gi < 34.0) {
+                            r0 = float4(0.0, 32.0, 32.0, 36.0); r1 = float4(60.0, 24.0, 48.0, 56.0); r2 = float4(104.0, 12.0, 6.0, 0.0);  // ﾒ
+                        } else {
+                            r0 = float4(60.0, 126.0, 8.0, 8.0); r1 = float4(8.0, 126.0, 12.0, 8.0); r2 = float4(8.0, 8.0, 120.0, 112.0);  // ﾓ
+                        }
+                    }
+                }
+            } else {
+                if (gi < 38.0) {
+                    if (gi < 36.0) {
+                        r0 = float4(0.0, 4.0, 108.0, 124.0); r1 = float4(110.0, 40.0, 40.0, 8.0); r2 = float4(8.0, 24.0, 24.0, 0.0);  // ﾔ
+                    } else {
+                        if (gi < 37.0) {
+                            r0 = float4(0.0, 62.0, 126.0, 32.0); r1 = float4(32.0, 32.0, 32.0, 48.0); r2 = float4(48.0, 255.0, 255.0, 0.0);  // ﾕ
+                        } else {
+                            r0 = float4(60.0, 126.0, 96.0, 96.0); r1 = float4(96.0, 126.0, 96.0, 96.0); r2 = float4(96.0, 126.0, 126.0, 64.0);  // ﾖ
+                        }
+                    }
+                } else {
+                    if (gi < 40.0) {
+                        if (gi < 39.0) {
+                            r0 = float4(60.0, 60.0, 0.0, 0.0); r1 = float4(126.0, 96.0, 32.0, 48.0); r2 = float4(48.0, 24.0, 12.0, 0.0);  // ﾗ
+                        } else {
+                            r0 = float4(36.0, 36.0, 36.0, 36.0); r1 = float4(36.0, 36.0, 36.0, 32.0); r2 = float4(48.0, 16.0, 24.0, 0.0);  // ﾘ
+                        }
+                    } else {
+                        if (gi < 41.0) {
+                            r0 = float4(20.0, 20.0, 20.0, 20.0); r1 = float4(20.0, 20.0, 84.0, 84.0); r2 = float4(118.0, 50.0, 50.0, 0.0);  // ﾙ
+                        } else {
+                            r0 = float4(0.0, 6.0, 6.0, 6.0); r1 = float4(6.0, 70.0, 102.0, 54.0); r2 = float4(22.0, 30.0, 14.0, 0.0);  // ﾚ
+                        }
+                    }
+                }
+            }
+        } else {
+            if (gi < 49.0) {
+                if (gi < 45.0) {
+                    if (gi < 43.0) {
+                        r0 = float4(126.0, 126.0, 102.0, 66.0); r1 = float4(66.0, 66.0, 66.0, 66.0); r2 = float4(66.0, 126.0, 126.0, 66.0);  // ﾛ
+                    } else {
+                        if (gi < 44.0) {
+                            r0 = float4(62.0, 126.0, 102.0, 102.0); r1 = float4(102.0, 98.0, 32.0, 48.0); r2 = float4(48.0, 24.0, 12.0, 0.0);  // ﾜ
+                        } else {
+                            r0 = float4(60.0, 126.0, 96.0, 32.0); r1 = float4(62.0, 62.0, 48.0, 48.0); r2 = float4(16.0, 24.0, 12.0, 0.0);  // ｦ
+                        }
+                    }
+                } else {
+                    if (gi < 47.0) {
+                        if (gi < 46.0) {
+                            r0 = float4(0.0, 6.0, 4.0, 76.0); r1 = float4(96.0, 96.0, 48.0, 48.0); r2 = float4(24.0, 12.0, 6.0, 0.0);  // ﾝ
+                        } else {
+                            r0 = float4(24.0, 60.0, 102.0, 102.0); r1 = float4(195.0, 195.0, 195.0, 67.0); r2 = float4(102.0, 102.0, 60.0, 24.0);  // 0
+                        }
+                    } else {
+                        if (gi < 48.0) {
+                            r0 = float4(24.0, 30.0, 28.0, 24.0); r1 = float4(24.0, 24.0, 24.0, 24.0); r2 = float4(24.0, 24.0, 126.0, 126.0);  // 1
+                        } else {
+                            r0 = float4(24.0, 62.0, 98.0, 96.0); r1 = float4(96.0, 96.0, 48.0, 56.0); r2 = float4(28.0, 14.0, 254.0, 126.0);  // 2
+                        }
+                    }
+                }
+            } else {
+                if (gi < 52.0) {
+                    if (gi < 50.0) {
+                        r0 = float4(24.0, 126.0, 98.0, 96.0); r1 = float4(96.0, 56.0, 120.0, 96.0); r2 = float4(192.0, 98.0, 126.0, 24.0);  // 3
+                    } else {
+                        if (gi < 51.0) {
+                            r0 = float4(0.0, 48.0, 56.0, 56.0); r1 = float4(44.0, 38.0, 38.0, 255.0); r2 = float4(112.0, 32.0, 32.0, 0.0);  // 4
+                        } else {
+                            r0 = float4(124.0, 126.0, 6.0, 6.0); r1 = float4(62.0, 126.0, 96.0, 192.0); r2 = float4(192.0, 98.0, 62.0, 0.0);  // 5
+                        }
+                    }
+                } else {
+                    if (gi < 54.0) {
+                        if (gi < 53.0) {
+                            r0 = float4(48.0, 124.0, 70.0, 6.0); r1 = float4(2.0, 127.0, 103.0, 194.0); r2 = float4(198.0, 102.0, 124.0, 24.0);  // 6
+                        } else {
+                            r0 = float4(126.0, 255.0, 96.0, 48.0); r1 = float4(48.0, 16.0, 24.0, 24.0); r2 = float4(24.0, 24.0, 24.0, 8.0);  // 7
+                        }
+                    } else {
+                        if (gi < 55.0) {
+                            r0 = float4(24.0, 126.0, 102.0, 102.0); r1 = float4(102.0, 60.0, 126.0, 98.0); r2 = float4(195.0, 102.0, 126.0, 24.0);  // 8
+                        } else {
+                            r0 = float4(24.0, 62.0, 102.0, 99.0); r1 = float4(195.0, 230.0, 254.0, 64.0); r2 = float4(96.0, 98.0, 62.0, 12.0);  // 9
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+void filmRows(float gi, out float4 r0, out float4 r1, out float4 r2)
+{
+    if (gi < 27.0) {
+        if (gi < 13.0) {
+            if (gi < 6.0) {
+                if (gi < 3.0) {
+                    if (gi < 1.0) {
+                        r0 = float4(0.0, 1020.0, 1020.0, 448.0); r1 = float4(1020.0, 2046.0, 448.0, 448.0); r2 = float4(448.0, 254.0, 252.0, 0.0);  // モ
+                    } else {
+                        if (gi < 2.0) {
+                            r0 = float4(0.0, 0.0, 1020.0, 1020.0); r1 = float4(96.0, 96.0, 96.0, 96.0); r2 = float4(1022.0, 2046.0, 0.0, 0.0);  // エ
+                        } else {
+                            r0 = float4(0.0, 896.0, 2046.0, 2046.0); r1 = float4(398.0, 460.0, 476.0, 504.0); r2 = float4(448.0, 448.0, 2044.0, 0.0);  // ヤ
+                        }
+                    }
+                } else {
+                    if (gi < 4.0) {
+                        r0 = float4(0.0, 224.0, 1020.0, 2046.0); r1 = float4(224.0, 96.0, 240.0, 2046.0); r2 = float4(112.0, 112.0, 112.0, 0.0);  // キ
+                    } else {
+                        if (gi < 5.0) {
+                            r0 = float4(1020.0, 1020.0, 56.0, 1022.0); r1 = float4(1022.0, 120.0, 120.0, 120.0); r2 = float4(248.0, 472.0, 920.0, 24.0);  // オ
+                        } else {
+                            r0 = float4(0.0, 448.0, 1020.0, 1022.0); r1 = float4(462.0, 462.0, 462.0, 462.0); r2 = float4(398.0, 958.0, 1596.0, 0.0);  // カ
+                        }
+                    }
+                }
+            } else {
+                if (gi < 9.0) {
+                    if (gi < 7.0) {
+                        r0 = float4(0.0, 2046.0, 1920.0, 1920.0); r1 = float4(960.0, 448.0, 480.0, 224.0); r2 = float4(240.0, 240.0, 240.0, 0.0);  // 7
+                    } else {
+                        if (gi < 8.0) {
+                            r0 = float4(1020.0, 1020.0, 448.0, 510.0); r1 = float4(510.0, 952.0, 1848.0, 56.0); r2 = float4(56.0, 112.0, 480.0, 384.0);  // ケ
+                        } else {
+                            r0 = float4(0.0, 412.0, 412.0, 1022.0); r1 = float4(2046.0, 476.0, 412.0, 24.0); r2 = float4(56.0, 112.0, 480.0, 0.0);  // サ
+                        }
+                    }
+                } else {
+                    if (gi < 11.0) {
+                        if (gi < 10.0) {
+                            r0 = float4(0.0, 1016.0, 2040.0, 1016.0); r1 = float4(56.0, 56.0, 56.0, 120.0); r2 = float4(252.0, 972.0, 524.0, 0.0);  // ス
+                        } else {
+                            r0 = float4(0.0, 1022.0, 960.0, 960.0); r1 = float4(480.0, 240.0, 120.0, 60.0); r2 = float4(28.0, 30.0, 2046.0, 0.0);  // z
+                        }
+                    } else {
+                        if (gi < 12.0) {
+                            r0 = float4(0.0, 240.0, 240.0, 224.0); r1 = float4(224.0, 224.0, 224.0, 224.0); r2 = float4(224.0, 224.0, 224.0, 0.0);  // 1
+                        } else {
+                            r0 = float4(0.0, 2046.0, 1920.0, 1920.0); r1 = float4(2040.0, 1020.0, 30.0, 30.0); r2 = float4(30.0, 796.0, 504.0, 0.0);  // 5
+                        }
+                    }
+                }
+            }
+        } else {
+            if (gi < 20.0) {
+                if (gi < 16.0) {
+                    if (gi < 14.0) {
+                        r0 = float4(0.0, 504.0, 796.0, 30.0); r1 = float4(28.0, 60.0, 112.0, 480.0); r2 = float4(896.0, 896.0, 2046.0, 0.0);  // 2
+                    } else {
+                        if (gi < 15.0) {
+                            r0 = float4(0.0, 2046.0, 2046.0, 1542.0); r1 = float4(1542.0, 2046.0, 2046.0, 1542.0); r2 = float4(1542.0, 2046.0, 2046.0, 0.0);  // ヨ
+                        } else {
+                            r0 = float4(0.0, 508.0, 510.0, 910.0); r1 = float4(782.0, 1758.0, 252.0, 60.0); r2 = float4(56.0, 496.0, 960.0, 0.0);  // タ
+                        }
+                    }
+                } else {
+                    if (gi < 18.0) {
+                        if (gi < 17.0) {
+                            r0 = float4(0.0, 1020.0, 2046.0, 1806.0); r1 = float4(1806.0, 1806.0, 14.0, 28.0); r2 = float4(24.0, 496.0, 384.0, 0.0);  // ワ
+                        } else {
+                            r0 = float4(0.0, 1984.0, 2016.0, 1968.0); r1 = float4(1944.0, 1932.0, 2046.0, 1920.0); r2 = float4(1920.0, 1920.0, 2046.0, 0.0);  // 4
+                        }
+                    } else {
+                        if (gi < 19.0) {
+                            r0 = float4(96.0, 96.0, 2046.0, 2044.0); r1 = float4(28.0, 56.0, 120.0, 1022.0); r2 = float4(2022.0, 96.0, 1020.0, 1020.0);  // ネ
+                        } else {
+                            r0 = float4(0.0, 1020.0, 1022.0, 30.0); r1 = float4(28.0, 252.0, 252.0, 126.0); r2 = float4(126.0, 992.0, 768.0, 0.0);  // ヌ
+                        }
+                    }
+                }
+            } else {
+                if (gi < 23.0) {
+                    if (gi < 21.0) {
+                        r0 = float4(0.0, 56.0, 56.0, 1020.0); r1 = float4(2046.0, 56.0, 48.0, 112.0); r2 = float4(112.0, 480.0, 896.0, 0.0);  // ナ
+                    } else {
+                        if (gi < 22.0) {
+                            r0 = float4(0.0, 504.0, 1020.0, 1950.0); r1 = float4(1950.0, 1950.0, 1022.0, 510.0); r2 = float4(28.0, 124.0, 496.0, 0.0);  // 9
+                        } else {
+                            r0 = float4(0.0, 504.0, 1020.0, 1950.0); r1 = float4(926.0, 1020.0, 1020.0, 926.0); r2 = float4(1950.0, 1020.0, 504.0, 0.0);  // 8
+                        }
+                    }
+                } else {
+                    if (gi < 25.0) {
+                        if (gi < 24.0) {
+                            r0 = float4(0.0, 768.0, 768.0, 1020.0); r1 = float4(1022.0, 896.0, 896.0, 896.0); r2 = float4(896.0, 1022.0, 508.0, 0.0);  // ヒ
+                        } else {
+                            r0 = float4(0.0, 504.0, 1020.0, 2014.0); r1 = float4(2014.0, 2046.0, 2046.0, 1982.0); r2 = float4(1950.0, 924.0, 504.0, 0.0);  // 0
+                        }
+                    } else {
+                        if (gi < 26.0) {
+                            r0 = float4(64.0, 224.0, 2044.0, 2044.0); r1 = float4(224.0, 1004.0, 1004.0, 1004.0); r2 = float4(1774.0, 1774.0, 2046.0, 0.0);  // ホ
+                        } else {
+                            r0 = float4(0.0, 1020.0, 2046.0, 14.0); r1 = float4(206.0, 238.0, 252.0, 248.0); r2 = float4(448.0, 896.0, 512.0, 0.0);  // ア
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        if (gi < 41.0) {
+            if (gi < 34.0) {
+                if (gi < 30.0) {
+                    if (gi < 28.0) {
+                        r0 = float4(0.0, 508.0, 972.0, 1920.0); r1 = float4(1920.0, 1920.0, 1016.0, 504.0); r2 = float4(240.0, 960.0, 2046.0, 0.0);  // 3
+                    } else {
+                        if (gi < 29.0) {
+                            r0 = float4(1020.0, 1020.0, 96.0, 2046.0); r1 = float4(2046.0, 1806.0, 1806.0, 14.0); r2 = float4(12.0, 28.0, 496.0, 384.0);  // ウ
+                        } else {
+                            r0 = float4(1020.0, 1020.0, 896.0, 2046.0); r1 = float4(2046.0, 910.0, 908.0, 924.0); r2 = float4(912.0, 960.0, 510.0, 252.0);  // セ
+                        }
+                    }
+                } else {
+                    if (gi < 32.0) {
+                        if (gi < 31.0) {
+                            r0 = float4(0.0, 96.0, 96.0, 96.0); r1 = float4(96.0, 0.0, 96.0, 96.0); r2 = float4(96.0, 96.0, 96.0, 0.0);  // ¦
+                        } else {
+                            r0 = float4(0.0, 0.0, 240.0, 240.0); r1 = float4(96.0, 0.0, 0.0, 96.0); r2 = float4(240.0, 240.0, 0.0, 0.0);  // :
+                        }
+                    } else {
+                        if (gi < 33.0) {
+                            r0 = float4(0.0, 0.0, 0.0, 0.0); r1 = float4(440.0, 504.0, 472.0, 472.0); r2 = float4(0.0, 0.0, 0.0, 0.0);  // "
+                        } else {
+                            r0 = float4(0.0, 0.0, 0.0, 0.0); r1 = float4(248.0, 0.0, 0.0, 248.0); r2 = float4(0.0, 0.0, 0.0, 0.0);  // ꞊
+                        }
+                    }
+                }
+            } else {
+                if (gi < 37.0) {
+                    if (gi < 35.0) {
+                        r0 = float4(0.0, 896.0, 2046.0, 1022.0); r1 = float4(0.0, 1020.0, 1020.0, 0.0); r2 = float4(2032.0, 2046.0, 28.0, 0.0);  // ミ
+                    } else {
+                        if (gi < 36.0) {
+                            r0 = float4(0.0, 1020.0, 1020.0, 0.0); r1 = float4(1022.0, 2046.0, 14.0, 28.0); r2 = float4(60.0, 1008.0, 896.0, 0.0);  // ラ
+                        } else {
+                            r0 = float4(0.0, 1806.0, 1806.0, 1806.0); r1 = float4(1806.0, 1806.0, 782.0, 28.0); r2 = float4(28.0, 248.0, 992.0, 0.0);  // リ
+                        }
+                    }
+                } else {
+                    if (gi < 39.0) {
+                        if (gi < 38.0) {
+                            r0 = float4(0.0, 0.0, 0.0, 0.0); r1 = float4(0.0, 1950.0, 1950.0, 0.0); r2 = float4(0.0, 0.0, 0.0, 0.0);  // ╌
+                        } else {
+                            r0 = float4(0.0, 876.0, 878.0, 878.0); r1 = float4(878.0, 878.0, 12.0, 28.0); r2 = float4(56.0, 496.0, 896.0, 0.0);  // ツ
+                        }
+                    } else {
+                        if (gi < 40.0) {
+                            r0 = float4(0.0, 1020.0, 2046.0, 0.0); r1 = float4(2046.0, 2046.0, 112.0, 112.0); r2 = float4(96.0, 480.0, 896.0, 0.0);  // テ
+                        } else {
+                            r0 = float4(0.0, 0.0, 1020.0, 1020.0); r1 = float4(0.0, 0.0, 0.0, 0.0); r2 = float4(1020.0, 2046.0, 0.0, 0.0);  // ニ
+                        }
+                    }
+                }
+            }
+        } else {
+            if (gi < 48.0) {
+                if (gi < 44.0) {
+                    if (gi < 42.0) {
+                        r0 = float4(0.0, 440.0, 408.0, 924.0); r1 = float4(924.0, 924.0, 924.0, 780.0); r2 = float4(1806.0, 1550.0, 14.0, 0.0);  // ハ
+                    } else {
+                        if (gi < 43.0) {
+                            r0 = float4(0.0, 1806.0, 910.0, 910.0); r1 = float4(910.0, 926.0, 28.0, 28.0); r2 = float4(56.0, 240.0, 960.0, 0.0);  // ソ
+                        } else {
+                            r0 = float4(0.0, 0.0, 0.0, 0.0); r1 = float4(0.0, 240.0, 240.0, 0.0); r2 = float4(0.0, 0.0, 0.0, 0.0);  // ▪
+                        }
+                    }
+                } else {
+                    if (gi < 46.0) {
+                        if (gi < 45.0) {
+                            r0 = float4(0.0, 0.0, 0.0, 0.0); r1 = float4(0.0, 0.0, 0.0, 0.0); r2 = float4(0.0, 0.0, 0.0, 0.0);  // —
+                        } else {
+                            r0 = float4(0.0, 0.0, 0.0, 448.0); r1 = float4(112.0, 56.0, 56.0, 240.0); r2 = float4(448.0, 0.0, 0.0, 0.0);  // <
+                        }
+                    } else {
+                        if (gi < 47.0) {
+                            r0 = float4(0.0, 0.0, 0.0, 56.0); r1 = float4(240.0, 448.0, 448.0, 240.0); r2 = float4(56.0, 0.0, 0.0, 0.0);  // >
+                        } else {
+                            r0 = float4(0.0, 96.0, 96.0, 96.0); r1 = float4(96.0, 96.0, 96.0, 96.0); r2 = float4(96.0, 96.0, 96.0, 0.0);  // |
+                        }
+                    }
+                }
+            } else {
+                if (gi < 51.0) {
+                    if (gi < 49.0) {
+                        r0 = float4(0.0, 0.0, 0.0, 96.0); r1 = float4(96.0, 504.0, 504.0, 96.0); r2 = float4(96.0, 0.0, 0.0, 0.0);  // +
+                    } else {
+                        if (gi < 50.0) {
+                            r0 = float4(0.0, 0.0, 0.0, 96.0); r1 = float4(504.0, 504.0, 504.0, 488.0); r2 = float4(96.0, 0.0, 0.0, 0.0);  // *
+                        } else {
+                            r0 = float4(0.0, 508.0, 1022.0, 14.0); r1 = float4(6.0, 6.0, 6.0, 6.0); r2 = float4(14.0, 2046.0, 1020.0, 0.0);  // コ
+                        }
+                    }
+                } else {
+                    if (gi < 53.0) {
+                        if (gi < 52.0) {
+                            r0 = float4(0.0, 1984.0, 960.0, 2.0); r1 = float4(1990.0, 1990.0, 12.0, 28.0); r2 = float4(1016.0, 2032.0, 1984.0, 0.0);  // シ
+                        } else {
+                            r0 = float4(0.0, 0.0, 1020.0, 28.0); r1 = float4(12.0, 268.0, 924.0, 504.0); r2 = float4(496.0, 224.0, 0.0, 0.0);  // マ
+                        }
+                    } else {
+                        if (gi < 54.0) {
+                            r0 = float4(0.0, 192.0, 192.0, 448.0); r1 = float4(472.0, 412.0, 924.0, 924.0); r2 = float4(1022.0, 2046.0, 1926.0, 0.0);  // ム
+                        } else {
+                            r0 = float4(0.0, 24.0, 56.0, 952.0); r1 = float4(504.0, 124.0, 126.0, 118.0); r2 = float4(224.0, 896.0, 512.0, 0.0);  // メ
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+// @glyphs-end
+
+// ---- Noise ------------------------------------------------------------------------------------
+
+float hash21(float2 p)
+{
+    float3 p3 = frac(float3(p.x, p.y, p.x) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return frac((p3.x + p3.y) * p3.z);
+}
+
+float luma(float3 c)
+{
+    return dot(c, float3(0.299, 0.587, 0.114));
+}
+
+// ---- Drops ------------------------------------------------------------------------------------
+
+// Drop k of column col: returns (trail brightness 0..1, head phosphor 0..1).
+// rows = cells top to bottom. A cycle lasts rows + trail + gap, so the whole trail leaves before
+// the drop comes back in at the top.
+float2 drop(float col, float row, float k, float rows, float t, float v0, float sd)
+{
+    float h1 = hash21(float2(col * 1.37 + k * 11.0, sd + 3.0));
+    float h2 = hash21(float2(col * 2.11 + k * 7.0, sd + 19.0));
+    float h3 = hash21(float2(col * 0.73 + k * 5.0, sd + 41.0));
+    float v = v0 * (0.6 + 0.8 * h1);
+    float gap = rows * (1.0 - density) * (0.3 + 2.2 * h2) + 2.0;
+    float period = rows + trail + gap;
+    float head = floor(frac((t * v) / period + h3) * period);   // moves down cell by cell
+    float d = head - row;                                        // cells behind the head
+    if (d < 0.0 || d >= trail)
+        return float2(0.0, 0.0);
+    float b = 1.0 - d / trail;
+    float ph = saturate(1.0 - d / max(head_length, 1.0));
+    return float2(lerp(b, b * b, 0.5), ph * ph);
+}
+
+// ---- Characters -------------------------------------------------------------------------------
+
+// Bit (x, y) of the character with rows r0..r2; 0 outside the gw x 12 grid
+float glyphBit(float4 r0, float4 r1, float4 r2, float gw, float x, float y)
+{
+    if (x < 0.0 || x > gw - 1.0 || y < 0.0 || y > 11.0)
+        return 0.0;
+    float4 r4 = y < 3.5 ? r0 : (y < 7.5 ? r1 : r2);
+    float k = y - 4.0 * floor(y / 4.0);
+    float row = k < 0.5 ? r4.x : (k < 1.5 ? r4.y : (k < 2.5 ? r4.z : r4.w));
+    return fmod(floor(row / exp2(x) + 0.001), 2.0);
+}
+
+// Bitmap character gi at q (0..1 inside the cell), with the bits interpolated so the edge comes
+// out smooth. box = (x, y, width, height) of the grid inside the cell, gw = bits across,
+// aa = edge softening in bit units. Returns (stroke, glow).
+float2 bitmapGlyph(float2 q, float gi, bool film, bool flip, float4 box, float gw, float aa)
+{
+    float qx = flip ? 1.0 - q.x : q.x;
+    float2 u = float2((qx - box.x) / box.z * gw, (q.y - box.y) / box.w * 12.0) - 0.5;
+    float2 i = floor(u);
+    float2 f = u - i;
+    float4 r0;
+    float4 r1;
+    float4 r2;
+    if (film)
+        filmRows(gi, r0, r1, r2);
+    else
+        glyphRows(gi, r0, r1, r2);
+    float a = glyphBit(r0, r1, r2, gw, i.x, i.y);
+    float b = glyphBit(r0, r1, r2, gw, i.x + 1.0, i.y);
+    float c = glyphBit(r0, r1, r2, gw, i.x, i.y + 1.0);
+    float d = glyphBit(r0, r1, r2, gw, i.x + 1.0, i.y + 1.0);
+    float v = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    float thr = clamp(0.5 - (stroke - 0.12) * 1.5, 0.2, 0.8);    // Stroke width moves the threshold
+    float mask = smoothstep(thr - aa, thr + aa, v);
+    float halo = smoothstep(0.0, thr + aa, v);
+    return float2(mask, halo);
+}
+
+float segDist(float2 p, float2 a, float2 b)
+{
+    float2 pa = p - a;
+    float2 ba = b - a;
+    float h = saturate(dot(pa, ba) / dot(ba, ba));
+    return length(pa - ba * h);
+}
+
+// Point (i, j) of the 3x4 grid inside the cell, in px
+float2 node(float i, float j, float2 cell)
+{
+    return float2(0.2 + 0.3 * i, 0.12 + 0.253 * j) * cell;
+}
+
+// Distance in px from p (inside the cell) to character gid. 23 possible strokes: 8 bars, 9 posts
+// and 6 diagonals; each one is drawn or not by the hash, and one always is so it is never empty.
+float strokeDist(float2 p, float2 cell, float gid)
+{
+    float forced = floor(hash21(float2(gid, 91.0)) * 23.0);
+    float dmin = 1e6;
+    for (int k = 0; k < 23; k++) {
+        float fk = float(k);
+        float r = hash21(float2(gid, fk * 7.13 + 1.0));
+        float2 a;
+        float2 b;
+        float prob;
+        if (k < 8) {
+            float i = fmod(fk, 2.0);
+            float j = floor(fk / 2.0);
+            a = node(i, j, cell);
+            b = node(i + 1.0, j, cell);
+            prob = 0.36;
+        } else if (k < 17) {
+            float m = fk - 8.0;
+            float i = fmod(m, 3.0);
+            float j = floor(m / 3.0);
+            a = node(i, j, cell);
+            b = node(i, j + 1.0, cell);
+            prob = 0.36;
+        } else {
+            float m = fk - 17.0;
+            float i = fmod(m, 2.0);
+            float j = floor(m / 2.0);
+            // "/" or "\" from another hash
+            float flip = step(0.5, hash21(float2(gid, fk * 3.31 + 5.0)));
+            a = node(i + 1.0 - flip, j, cell);
+            b = node(i + flip, j + 1.0, cell);
+            prob = 0.2;
+        }
+        if (r < prob || fk == forced)
+            dmin = min(dmin, segDist(p, a, b));
+    }
+    return dmin;
+}
+
+// (stroke, glow) of character gid in the cell; blur = the layer's blur (0..1)
+float2 glyph(float2 pc, float2 cell, float gid, float blur)
+{
+    float2 g;
+    if (charset == 3) {
+        float dist = strokeDist(pc, cell, gid);
+        float hw = max(stroke * cell.x * 0.5, 0.6);
+        float soft = 0.5 + blur * cell.x * 0.12;
+        g = float2(1.0 - smoothstep(hw - soft, hw + soft, dist),
+                   exp(-max(dist - hw, 0.0) / (cell.x * 0.12)));
+    } else if (charset == 4) {
+        // The film's glyphs: already mirrored; a square grid centered in the cell, so there is
+        // some air between a character and the one below
+        float gi = floor(hash21(float2(gid, 17.0)) * 55.0);
+        float side = 0.92 * cell.x / cell.y;
+        float bitPx = cell.x * 0.92 / 12.0;                      // px per bit
+        float aa = min(0.5 / max(bitPx, 0.5) + blur * 0.35, 0.5);
+        g = bitmapGlyph(pc / cell, gi, true, false, float4(0.04, 0.5 - side * 0.5, 0.92, side), 12.0, aa);
+    } else {
+        float h = hash21(float2(gid, 17.0));
+        float gi = charset == 2 ? 46.0 + floor(h * 10.0) : floor(h * (charset == 1 ? 46.0 : 56.0));
+        bool flip = mirror && gi < 46.0 && hash21(float2(gid, 29.0)) < 0.6;
+        float bitPx = cell.x * 0.8 / 8.0;                        // px per bit
+        float aa = min(0.5 / max(bitPx, 0.5) + blur * 0.35, 0.5);
+        g = bitmapGlyph(pc / cell, gi, false, flip, float4(0.1, 0.06, 0.8, 0.88), 8.0, aa);
+    }
+    return g;
+}
+
+// ---- Layer ------------------------------------------------------------------------------------
+
+// Layer L (0 = front): returns the premultiplied rain (rgb, a)
+float4 rainLayer(float2 p, float2 S, float L, float t, float4 src)
+{
+    float sz = L < 0.5 ? 1.0 : (L < 1.5 ? 0.62 : 0.42);
+    float lum = L < 0.5 ? 1.0 : (L < 1.5 ? 0.5 : 0.28);
+    float blur = L < 0.5 ? 0.0 : (L < 1.5 ? 0.5 : 1.0);
+    float sd = seed + L * 17.0;
+
+    // Cells a little taller than wide; each layer shifted so they do not line up
+    float ch = max(char_size * 0.01 * S.y * sz, 5.0);
+    float2 cell = float2(ch * (charset == 4 ? 0.85 : 0.7), ch);  // the film's glyphs are square
+    float2 pl = p + L * float2(0.37, 0.61) * cell;
+    float col = floor(pl.x / cell.x);
+    float row = floor(pl.y / cell.y);
+    float rows = ceil(S.y / cell.y) + 1.0;
+
+    float v0 = speed * lerp(1.0, sz, 0.7);                       // slower at the back
+    float2 g1 = drop(col, row, 0.0, rows, t, v0, sd);
+    float2 g2 = drop(col, row, 1.0, rows, t, v0, sd);
+    float b = max(g1.x, g2.x);
+    float ph = max(g1.y, g2.y);
+    if (b <= 0.0 && (mode == 0 || base_level <= 0.0))
+        return float4(0.0, 0.0, 0.0, 0.0);
+
+    // The cell's character: changes only now and then; at the head, up to 8 times faster
+    float hc = hash21(float2(col, row + sd * 13.0));
+    float rate = change_rate * (0.3 + 1.4 * hc) * (1.0 + 7.0 * ph);
+    float gid = floor(hc * 997.0) + floor(t * rate + hc * 10.0) * 1.618;
+    float2 gm = glyph(pl - float2(col, row) * cell, cell, gid, blur);
+    float mask = gm.x;
+    float halo = gm.y * glow;
+
+    float3 rgb;
+    float a;
+    if (mode == 0) {
+        float3 c = lerp(rain_color.rgb, head_color.rgb, ph);
+        float inten = (mask + halo * 0.45) * b * (1.0 + 0.4 * ph) * lum;
+        rgb = c * inten;
+        a = saturate(inten);
+    } else {
+        // The trail is a window onto the image: in the characters (Reveal = 0) or the whole cell
+        // (Reveal = 1). The head lights up in its own color, as in the classic rain.
+        float3 tinted = lerp(src.rgb, rain_color.rgb * luma(src.rgb) / max(luma(rain_color.rgb), 0.05), tint);
+        // Every cell shows its character with the image's brightness (at least base_level), so the
+        // whole image is built out of characters; the rain lights it up as it passes and, with
+        // Reveal, also fills the gaps between the strokes.
+        float bb = max(b, base_level);
+        float win = (mask * bb + (1.0 - mask) * reveal * b) * lum;
+        float hl = (mask * 0.85 + halo * 0.3) * ph * lum;
+        float3 gl = tinted * halo * 0.35 * bb * (1.0 - ph) * lum; // glow in the image's color
+        rgb = (tinted * win * (1.0 - hl) + head_color.rgb * hl + gl) * src.a;
+        a = saturate(win + hl + luma(gl)) * src.a;
+    }
+    return float4(rgb, a);
+}
+
+// ---------------------------------------------------------------------------------------------
+
+float4 mainImage(VertData v_in) : TARGET
+{
+    float2 uv = v_in.uv;
+    float2 S = uv_size;
+    float t = elapsed_time;
+    float4 src = image.Sample(textureSampler, uv);
+
+    // Back to front: each layer over the previous one
+    float4 rain = float4(0.0, 0.0, 0.0, 0.0);
+    for (int i = 2; i >= 0; i--) {
+        if (i < layers) {
+            float4 l = rainLayer(uv * S, S, float(i), t, src);
+            rain = l + rain * (1.0 - l.a);
+        }
+    }
+
+    // Background: the image dimmed over opaque black, or faded towards transparent
+    float3 bgRGB = transparent_bg ? src.rgb : src.rgb * src.a * background;
+    float bgA = transparent_bg ? src.a * background : 1.0;
+
+    // The rain over the background
+    float oa = rain.a + bgA * (1.0 - rain.a);
+    return float4((rain.rgb + bgRGB * bgA * (1.0 - rain.a)) / max(oa, 1e-4), oa);
+}

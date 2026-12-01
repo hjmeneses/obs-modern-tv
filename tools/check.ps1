@@ -36,9 +36,14 @@ function Write-Result([string]$name, [bool]$ok, [string]$detail = '') {
 $pairs = @(
     @('glitch.shader', 'en/glitch.shader'),
     @('trazo-de-luz.shader', 'en/light-trace.shader'),
-    @('gargantua.shader', 'en/gargantua.shader')
+    @('gargantua.shader', 'en/gargantua.shader'),
+    @('hongo.shader', 'en/fungus.shader'),
+    @('hongo-transicion.shader', 'en/fungus-transition.shader'),
+    @('lluvia-digital.shader', 'en/digital-rain.shader')
 )
-$shaders = $pairs | ForEach-Object { $_ }
+# Las transiciones usan otra plantilla (srgb_nonlinear_to_linear...): solo se revisa su paridad;
+# para compilarlas usa shader-tools/check-shader.ps1, que usa la plantilla real de obs-shaderfilter.
+$shaders = $pairs | ForEach-Object { $_ } | Where-Object { $_ -notmatch 'transicion|transition' }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "obs-modern-tv-check-$PID"
 New-Item -ItemType Directory -Force $tmp | Out-Null

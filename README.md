@@ -22,6 +22,7 @@ Es la colección hermana de [obs-retro-tv](https://github.com/hjmeneses/obs-retr
 | `gargantua.shader` | Un agujero negro con disco de acreción en tiempo real, inspirado en el de *Interstellar*: el rayo de cada píxel se dobla de verdad alrededor del agujero. |
 | `hongo.shader` | Un hongo (micelio) que crece sobre la escena con hebras que se ramifican, inspirado en las intros donde el hongo invade la pantalla (*The Last of Us*). |
 | `hongo-transicion.shader` | El mismo hongo como **transición de escena**: cubre la escena actual, cambia a la nueva y se retira hacia su origen. |
+| `lluvia-digital.shader` | Columnas de caracteres que caen: la lluvia de código verde clásica, o una lluvia que revela la imagen que hay debajo. |
 
 ## Instalación
 
@@ -147,6 +148,34 @@ Es un filtro de secuencia como los títulos: en bucle crece, se queda y se retir
 | Movimiento | Las hebras respiran y el hongo se desliza despacio (0 = quieto) |
 | Variación (semilla) | Otro dibujo y otras posiciones de los puntos |
 
+## Lluvia digital (`lluvia-digital.shader`)
+
+Columnas de caracteres que caen de celda en celda. La cabeza baja casi blanca, como fósforo recién encendido, y la estela se vuelve verde y se apaga. Los caracteres son katakana de medio ancho (algunos en espejo) y números, y cambian solos de vez en cuando; en la cabeza, más rápido. Cada columna tiene dos gotas con su propia velocidad, y hasta tres capas de profundidad: las de atrás son más chicas, lentas, tenues y desenfocadas.
+
+Por defecto usa los glifos clásicos de la película (1999, *Reloaded*, *Revolutions*), tal como los reconstruyó Jeremy Sachs en [Rezmason/matrix](https://github.com/Rezmason/matrix) (MIT) a partir de material promocional de la época. También trae katakana y números de [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) (licencia OFL) y un juego de *Trazos al azar*: símbolos inventados que no son de ningún alfabeto. Todos van dentro del shader como mapas de bits (12×12 los de la película, 8×12 los de Noto), así que no necesita archivos aparte. [`tools/rain_glyphs.py`](tools/rain_glyphs.py) los genera a partir de `Matrix-Code.ttf` (en `assets/` de Rezmason/matrix) y de Noto Sans JP.
+
+- **Lluvia clásica:** caracteres verdes sobre negro. En una **fuente de color negra** se ve solo la lluvia; con *Fondo transparente* la puedes poner encima de otra cosa, y con *Imagen de fondo* dejas ver la fuente atenuada detrás.
+- **Revela la imagen:** la imagen queda armada con caracteres. Cada carácter toma el color y el brillo de la imagen en su celda, y la lluvia los enciende al pasar. Con *Revela* en 0 la imagen se ve solo dentro de los caracteres; en 1 la estela muestra la imagen completa. En una fuente con transparencia (un logo, un texto) la lluvia cae solo sobre la fuente.
+
+| Parámetro | Efecto |
+|---|---|
+| Modo | *Lluvia clásica* o *Revela la imagen* |
+| Caracteres | *Película* (por defecto), *Katakana y números*, *Solo katakana*, *Solo números* o *Trazos al azar* |
+| Katakana en espejo | Voltea algunos katakana de Noto al azar (los de la película ya vienen en espejo) |
+| Capas de profundidad | 1 a 3; las de atrás son más chicas, lentas, tenues y desenfocadas |
+| Tamaño de los caracteres | Alto de cada celda de la capa de enfrente, en % del alto de la fuente |
+| Velocidad / Largo de la estela | Celdas por segundo (cada columna varía alrededor de ese valor) y cuántas celdas dura la estela |
+| Densidad de la lluvia | Qué tan seguido vuelve a caer cada columna |
+| Cambio de caracteres | Cuántas veces por segundo cambia cada carácter (0 = fijos) |
+| Grosor del trazo / Resplandor | Grosor de los caracteres y el brillo alrededor |
+| Color de la lluvia / de la cabeza | Verde y casi blanco por defecto |
+| Brillo de fósforo de la cabeza | En cuántas celdas pasa la cabeza de blanco a verde |
+| Revela / Teñir | Solo en *Revela la imagen*: cuánto de la celda muestra la imagen, y cuánto se tiñe con el color de la lluvia |
+| Caracteres siempre visibles | Solo en *Revela la imagen*: brillo mínimo de todas las celdas. Así la imagen completa queda armada con caracteres (las zonas claras con caracteres brillantes) y la lluvia la enciende al pasar. En 0, la imagen solo aparece donde pasa la lluvia |
+| Imagen de fondo | La fuente atenuada detrás de la lluvia (0 = negro) |
+| Fondo transparente | Sin el negro: solo la lluvia (y la imagen de fondo, si la subes) |
+| Variación (semilla) | Otras velocidades, otros caracteres |
+
 ## macOS y Linux
 
 En macOS y Linux, OBS dibuja con OpenGL en lugar de Direct3D, y obs-shaderfilter traduce cada shader a GLSL al cargarlo. Algunas cosas que Direct3D acepta fallan en esa traducción, por ejemplo conversiones al estilo de C como `(float)x` o `pow` de un vector con un exponente que no es vector.
@@ -175,6 +204,7 @@ Shaders for **OBS Studio** with today's TV and streaming effects: a broken digit
 | `en/gargantua.shader` | A real-time black hole with an accretion disk, inspired by the one in *Interstellar*: each pixel's ray really bends around the black hole. |
 | `en/fungus.shader` | A fungus (mycelium) that grows over the scene with branching threads, inspired by show intros where the fungus takes over the screen (*The Last of Us*). |
 | `en/fungus-transition.shader` | The same fungus as a **scene transition**: it covers the current scene, switches to the new one and pulls back to its origin. Add it under **Scene Transitions → + → User-defined shader**. |
+| `en/digital-rain.shader` | Columns of falling characters: the classic green code rain, or a rain that reveals the image underneath. |
 
 The English versions, with English labels and comments, are in the [`en/`](en) folder; the Spanish originals are in the root.
 
@@ -187,6 +217,8 @@ In OBS, right-click the scene or source → **Filters** → **+** → **User-def
 **Light trace**: apply it to a text, logo or image with transparency, and give the glow room with the filter's *Expand* options. It is a sequence (Progress 0–100, or loop): the light runs along the outline over 0–70, the outline stays lit until 80, then fades. Modes: *Sweep* (straight line), *Spin* (the light runs around the outside of the title like on a track, over a dimly lit outline), *Electric* (random flickering stretches) and *Radar* (once around at a constant angular speed). The source can appear behind the light, stay visible, or be hidden. This shader sweeps the image; for a light that follows each outline in order, letter by letter including the holes, use the [Light Trace](https://github.com/hjmeneses/light-trace) plugin.
 
 **Gargantua**: with *Background: Stars*, apply it to a black color source (or an empty scene); it ignores the input image. With *Background: Scene*, apply it to a scene or group and the lensing warps it: it stretches around the black hole, shows up inverted next to the shadow (the image from the other side), and whatever is behind the black hole forms the Einstein ring. Where the lensing does not reach, the scene comes out unchanged. Turn *Show disk* off to keep only the warp, and use *Position X/Y* to place it anywhere or animate it across the scene. Each pixel traces a ray that bends around the black hole like a photon in Schwarzschild spacetime, so the far side of the disk shows above and below the shadow. The side moving towards you is brighter and whiter (Doppler), and the photon ring takes the same color and the disk's streaks. The center stays pure black. Parameters: background, position X/Y, show disk, black hole radius, disk inner/outer radius and thickness, camera inclination, rotation speed, Doppler, gravitational lensing (0 = straight light, 1 = full physics), lensing reach, disk brightness, glow, star density, exposure, and quality (32/64/128 ray steps; 64 takes about 2.7 ms of GPU at 1080p on a laptop GTX 1650 Ti). The full spec and its acceptance criteria are in [`docs/gargantua-spec.md`](docs/gargantua-spec.md), and [`tools/gargantua_tests.py`](tools/gargantua_tests.py) checks them against OBS over obs-websocket.
+
+**Digital rain**: columns of characters fall cell by cell. The head comes down almost white, like freshly lit phosphor, and the trail turns green and fades. By default it uses the film's classic glyphs (1999, *Reloaded*, *Revolutions*) as reconstructed by Jeremy Sachs in [Rezmason/matrix](https://github.com/Rezmason/matrix) (MIT); it also has half-width katakana and digits from [Noto Sans JP](https://fonts.google.com/noto/specimen/Noto+Sans+JP) (OFL) and a *Random strokes* set of made-up symbols. All of them are stored in the shader as bitmaps by [`tools/rain_glyphs.py`](tools/rain_glyphs.py), so no extra files are needed. They change now and then, faster at the head. Up to three depth layers: the ones at the back are smaller, slower, dimmer and blurred. *Classic rain* draws green characters over black: on a black color source you only see the rain, *Transparent background* lets you put it over something else, and *Background image* shows the source dimmed behind it. *Reveal the image* builds the image out of characters: each one takes the image's color and brightness in its cell (*Characters always visible* sets the minimum), and the rain lights them up as it passes. With *Reveal* at 0 the image shows only inside the characters; at 1 the trail shows the whole image. On a source with transparency (a logo, a text) the rain only falls on the source.
 
 ### macOS and Linux
 
