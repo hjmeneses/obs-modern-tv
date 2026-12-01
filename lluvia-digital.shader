@@ -19,6 +19,36 @@ uniform int mode<
     int    option_1_value = 1; string option_1_label = "Revela la imagen";
 > = 0;
 
+uniform int style<
+    string label = "Estilo";
+    string widget_type = "select";
+    int    option_0_value = 0; string option_0_label = "Pelicula 1999 (titulos de apertura)";
+    int    option_1_value = 1; string option_1_label = "Pelicula 2003 (Reloaded / Revolutions)";
+    int    option_2_value = 2; string option_2_label = "Libre (usa los ajustes de abajo)";
+> = 0;
+
+uniform float film_scale<
+    string label = "Pelicula: tamano de los caracteres (1 = como en la pelicula)";
+    string widget_type = "slider";
+    float minimum = 0.5; float maximum = 3.0; float step = 0.05;
+> = 1.0;
+
+uniform float film_speed<
+    string label = "Pelicula: velocidad (1 = como en la pelicula)";
+    string widget_type = "slider";
+    float minimum = 0.1; float maximum = 3.0; float step = 0.05;
+> = 1.0;
+
+uniform float film_bloom<
+    string label = "Pelicula: resplandor (1 = como en la pelicula)";
+    string widget_type = "slider";
+    float minimum = 0.0; float maximum = 2.0; float step = 0.05;
+> = 1.0;
+
+uniform bool film_ripples<
+    string label = "Pelicula 1999: ondas en caja";
+> = true;
+
 uniform int charset<
     string label = "Caracteres";
     string widget_type = "select";
@@ -741,6 +771,151 @@ float2 glyph(float2 pc, float2 cell, float gid, float blur)
     return g;
 }
 
+// ---- Estilos de la pelicula -------------------------------------------------------------------
+// Siguen el analisis de Rezmason/matrix (MIT): versions.operator (1999) y versions.classic (2003).
+//   - Los caracteres no se mueven. En cada columna corre una onda de diente de sierra deformada
+//     con wobble: brillo = 1 - frac(wobble((fila * 0.01 + tiempo de la columna) / largo)).
+//   - base = brillo * 1.1 - 0.5; solo se ve lo que queda arriba de 0. La cabeza (cursor) es la
+//     celda mas brillante que la de abajo y va con su propio color.
+//   - En 1999 todos los caracteres visibles que no son cabeza valen 0.22 (sin degradado).
+//   - El valor (base x cobertura del glifo) recibe el bloom y despues pasa por la paleta.
+// Aqui el bloom se calcula sin pasadas extra: las escalas chicas salen del borde suave del propio
+// glifo y las grandes de sumar las celdas vecinas con gaussianas (cobertura media de un glifo).
+
+float wobble(float x)
+{
+    return x + 0.3 * sin(1.41421356 * x) + 0.2 * sin(2.23606798 * x);
+}
+
+// Brillo del diente de sierra en la celda (col, fila contada desde abajo)
+float filmBright(float col, float rowUp, float simT, float fall, float len, float sd)
+{
+    float colOffset = hash21(float2(col, sd + 101.0)) * 1000.0;
+    float colSpeed = hash21(float2(col + 0.1, sd + 103.0)) * 0.5 + 0.5;
+    float colTime = colOffset + simT * fall * colSpeed;
+    return 1.0 - frac(wobble(((rowUp + 0.5) * 0.01 + colTime) / len));
+}
+
+// Onda en caja de 1999: un cuadro que se abre desde un punto al azar, mas o menos cada 10 s.
+// sp = posicion en la rejilla (0..1 a lo ancho), g = alto / ancho de la celda.
+float boxRipple(float2 sp, float simT, float g)
+{
+    float rt = (simT * 0.5 + sin(simT) * 0.2) * 0.2 + 1.0;
+    float n = floor(rt);
+    float2 offset = float2(frac(sin(n * 591.32) * 43758.5453), frac(cos(n * 391.32) * 43758.5453)) - 0.5;
+    float2 rp = sp * 2.0 - 1.0 + offset;
+    float2 bd = abs(rp) * float2(1.0, g);
+    float v = frac(rt) * 30.0 - max(bd.x, bd.y);
+    return (v > 0.0 && v < 0.2) ? 0.75 : 0.0;
+}
+
+// (valor normal, valor de cabeza) de la celda, como en la pasada de lluvia de Rezmason
+float2 filmCell(float col, float rowUp, float simT, float fall, float len, float g, float N, float sd)
+{
+    float b = filmBright(col, rowUp, simT, fall, len, sd);
+    float below = filmBright(col, rowUp - 1.0, simT, fall, len, sd);
+    bool cursor = b > below;
+    float base = b * 1.1 - 0.5;
+    if (style == 0 && base > 0.0 && !cursor)
+        base = 0.22;
+    if (style == 0 && film_ripples)
+        base += boxRipple((float2(col, rowUp) + 0.5) / N, simT, g);
+    base = max(base, 0.0);
+    return cursor ? float2(0.0, base) : float2(base, 0.0);
+}
+
+// Paletas: 1999 = hsl(0.4, 0.8, 0 / 0.5 / 1); 2003 = hsl(0.3, 0.9, l) en l = 0, 0.2, 0.7, 0.8
+float3 filmPalette(float x)
+{
+    x = saturate(x);
+    if (style == 0) {
+        float3 mid = float3(0.1, 0.9, 0.42);
+        return x < 0.5 ? mid * (x / 0.5) : lerp(mid, float3(1.0, 1.0, 1.0), (x - 0.5) / 0.5);
+    }
+    float3 c1 = float3(0.092, 0.38, 0.02);
+    float3 c2 = float3(0.538, 0.97, 0.43);
+    float3 c3 = float3(0.692, 0.98, 0.62);
+    if (x < 0.2)
+        return c1 * (x / 0.2);
+    if (x < 0.7)
+        return lerp(c1, c2, (x - 0.2) / 0.5);
+    return lerp(c2, c3, saturate((x - 0.7) / 0.1));
+}
+
+float4 filmRain(float2 p, float2 S, float t, float4 src)
+{
+    bool y99 = style == 0;
+    float N = (y99 ? 108.0 : 80.0) / film_scale;                 // columnas a lo ancho
+    float g = y99 ? 1.35 : 1.0;                                  // alto / ancho de la celda
+    float len = y99 ? 1.5 : 0.75;
+    float fall = y99 ? 0.6 : 0.3;
+    float crop = y99 ? 0.15 : 0.0;
+    float strength = (y99 ? 0.75 : 0.7) * film_bloom;
+    float bsize = y99 ? 0.6 : 0.4;
+    float thr = y99 ? 0.0 : 0.1;
+    float3 cursorRGB = y99 ? float3(0.32, 1.0, 0.49) : float3(0.756, 1.0, 0.46);
+    float cursorK = y99 ? 3.0 : 2.0;
+    float sd = seed;
+    float simT = t * film_speed;
+
+    // Rejilla: N columnas en el lado largo, celdas de alto g; filas contadas desde abajo
+    float cw = max(S.x, S.y) / N;
+    float chh = cw * g;
+    float col = floor(p.x / cw);
+    float yUp = (S.y - p.y) / chh;
+    float rowUp = floor(yUp);
+    float2 l = float2(p.x / cw - col, 1.0 - (yUp - rowUp));     // dentro de la celda, y hacia abajo
+
+    float2 own = filmCell(col, rowUp, simT, fall, len, g, N, sd);
+
+    // Glifo: cambia al azar (2003: cada ~0.56 s; 1999: cada ~1.7 s, a saltos de 8 cuadros)
+    float rate = y99 ? 0.6 : 1.8;
+    float tq = y99 ? floor(simT * 7.5) / 7.5 : simT;
+    float age0 = hash21(float2(col + 0.5, rowUp + sd));
+    float gi = floor(hash21(float2(col * 1.7 + floor(tq * rate + age0) * 3.1, rowUp + sd * 7.0)) * 55.0);
+    float2 c = 0.5 + (1.0 - crop) * (l - 0.5);                   // el recorte amplia el glifo
+    float bitPx = cw / (1.0 - crop) / 12.0;
+    float aa = min(0.5 / max(bitPx, 0.5), 0.5);
+    float2 gm = bitmapGlyph(c, gi, true, false, float4(0.0, 0.0, 1.0, 1.0), 12.0, aa);
+    float cov = gm.x;
+
+    // Bloom. Escala i: sigma = 0.75 * 2^i / tamano en px de render (= celdas * N / 1440).
+    float avgCov = y99 ? 0.4 : 0.32;
+    float2 bloom = float2(own.x, own.y) * gm.y * (0.96549 + 0.92832);     // escalas 0 y 1
+    float s2 = 3.0 / bsize * N / 1440.0;
+    float s3 = s2 * 2.0;
+    float s4 = s2 * 4.0;
+    float2 lc = float2(l.x - 0.5, (0.5 - l.y) * g);              // pixel respecto al centro, en anchos
+    for (int dx = -3; dx <= 3; dx++) {
+        for (int dy = -2; dy <= 2; dy++) {
+            float2 v = filmCell(col + float(dx), rowUp + float(dy), simT, fall, len, g, N, sd);
+            v = float2(v.x >= thr ? v.x : 0.0, v.y >= thr ? v.y : 0.0) * avgCov;
+            if (v.x + v.y > 0.0) {
+                float2 d = lc - float2(float(dx), float(dy) * g);
+                float d2 = dot(d, d);
+                float w = 0.88790 * exp(-d2 / (2.0 * s2 * s2)) / (s2 * s2)
+                        + 0.84343 * exp(-d2 / (2.0 * s3 * s3)) / (s3 * s3)
+                        + 0.79370 * exp(-d2 / (2.0 * s4 * s4)) / (s4 * s4);
+                bloom += v * w * g / 6.2831853;
+            }
+        }
+    }
+    bloom *= strength;
+
+    float dith = hash21(p + frac(t) * 61.0) * 0.05 / 3.0;
+    float3 rgb = filmPalette(own.x * cov + bloom.x - dith)
+               + min(cursorRGB * cursorK * (own.y * cov + bloom.y), 1.0);
+
+    if (mode == 0)
+        return float4(rgb, saturate(max(rgb.r, max(rgb.g, rgb.b))));
+
+    // Revela: la luz de la lluvia hace de ventana a la imagen; base_level deja ver todos los glifos
+    float3 tinted = lerp(src.rgb, rain_color.rgb * luma(src.rgb) / max(luma(rain_color.rgb), 0.05), tint);
+    float win = max(saturate(max(rgb.r, max(rgb.g, rgb.b)) * 1.4), base_level * cov);
+    float3 outc = (tinted * win + cursorRGB * min(own.y * cov, 1.0) * 0.6) * src.a;
+    return float4(outc, saturate(win + own.y * cov) * src.a);
+}
+
 // ---- Capa -------------------------------------------------------------------------------------
 
 // Capa L (0 = la de enfrente): devuelve la lluvia premultiplicada (rgb, a)
@@ -810,10 +985,14 @@ float4 mainImage(VertData v_in) : TARGET
 
     // De atras hacia adelante: cada capa encima de la anterior
     float4 rain = float4(0.0, 0.0, 0.0, 0.0);
-    for (int i = 2; i >= 0; i--) {
-        if (i < layers) {
-            float4 l = rainLayer(uv * S, S, float(i), t, src);
-            rain = l + rain * (1.0 - l.a);
+    if (style < 2) {
+        rain = filmRain(uv * S, S, t, src);
+    } else {
+        for (int i = 2; i >= 0; i--) {
+            if (i < layers) {
+                float4 l = rainLayer(uv * S, S, float(i), t, src);
+                rain = l + rain * (1.0 - l.a);
+            }
         }
     }
 
