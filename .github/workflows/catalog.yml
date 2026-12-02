@@ -1,6 +1,6 @@
 name: Catalog
 
-# Falla si un .shader de este pack no está en el catálogo de obs-shader-dock (shaders.js),
+# Falla si un .shader de este pack no está en el catálogo de shader-dock (data/shaders.json),
 # o si el catálogo lista un archivo que ya no existe aquí.
 # Para excluir un shader del dock, agrégalo a .catalog-ignore.
 on:
@@ -14,4 +14,4 @@ permissions:
 
 jobs:
   catalog:
-    uses: hjmeneses/obs-shader-dock/.github/workflows/catalog-check.yml@main
+    uses: hjmeneses/shader-dock/.github/workflows/catalog-check.yml@main
